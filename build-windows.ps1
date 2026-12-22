@@ -27,6 +27,6 @@ New-Item -ItemType Directory -Force -Path $BuildDir, $DistDir | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "Could not create the build environment. Install Python 3.10+ first." }
 & $Python -m pip install --upgrade pip pyinstaller
 if ($LASTEXITCODE -ne 0) { throw "Could not install PyInstaller." }
-& $Python -m PyInstaller --noconfirm --clean --onefile --windowed --name DeviceMaintenance --workpath $BuildDir --distpath $DistDir --specpath $BuildDir device_maintenance_app.py
+& $Python -m PyInstaller --noconfirm --onefile --windowed --name DeviceMaintenance --workpath $BuildDir --distpath $DistDir --specpath $BuildDir device_maintenance_app.py
 if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed." }
 Write-Host "Built $DistDir\DeviceMaintenance.exe"

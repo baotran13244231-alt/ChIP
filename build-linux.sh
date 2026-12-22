@@ -11,5 +11,5 @@ dist_dir="$PWD/dist/linux"
 mkdir -p "$build_dir" "$dist_dir"
 python3 -m venv "$build_venv"
 "$build_venv/bin/python" -m pip install --upgrade pip pyinstaller
-"$build_venv/bin/python" -m PyInstaller --noconfirm --clean --onefile --windowed --name DeviceMaintenance --workpath "$build_dir" --distpath "$dist_dir" --specpath "$build_dir" device_maintenance_app.py
+"$build_venv/bin/python" -m PyInstaller --noconfirm --onefile --windowed --name DeviceMaintenance --workpath "$build_dir" --distpath "$dist_dir" --specpath "$build_dir" device_maintenance_app.py
 printf 'Built %s\n' "$dist_dir/DeviceMaintenance"
