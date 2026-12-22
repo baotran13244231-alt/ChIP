@@ -35,6 +35,7 @@ class MaintenanceWindow:
         self.monitor_enabled = tk.BooleanVar(value=False)
         self._closed = False
         self._status_request_in_flight = False
+        self._action_in_flight = False
         self._monitor_after_id: str | None = None
         self._last_observed_ips: dict[str, tuple[str, ...]] | None = None
 
@@ -59,6 +60,7 @@ class MaintenanceWindow:
         ttk.Label(selector_row, text="Card đang chọn:").pack(side="left")
         self.adapter_combo = ttk.Combobox(selector_row, state="readonly", textvariable=self.selected_adapter)
         self.adapter_combo.pack(side="left", fill="x", expand=True, padx=(8, 8))
+        self.adapter_combo.bind("<<ComboboxSelected>>", self._combo_selection_changed)
         refresh_button = ttk.Button(selector_row, text="Đọc lại", command=self.refresh_status)
         refresh_button.pack(side="right")
         self.status_table = ttk.Treeview(
@@ -150,12 +152,17 @@ class MaintenanceWindow:
             elif kind == "refresh":
                 self.refresh_status(background=True)
             elif kind == "ready":
-                self._status_request_in_flight = False
-                self._set_busy(False, "Sẵn sàng")
+                if value == "status":
+                    self._status_request_in_flight = False
+                    if not self._action_in_flight:
+                        self.status.set("Sẵn sàng")
+                elif value == "action":
+                    self._set_busy(False, "Sẵn sàng")
         if not self._closed:
             self.root.after(100, self._poll_logs)
 
     def _set_busy(self, busy: bool, status: str) -> None:
+        self._action_in_flight = busy
         for button in self.action_buttons:
             button.configure(state="disabled" if busy else "normal")
         self.status.set(status)
@@ -193,7 +200,7 @@ class MaintenanceWindow:
             except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
                 self.log_queue.put(("text", f"{label}: lỗi: {error}"))
             finally:
-                self.log_queue.put(("ready", ""))
+                self.log_queue.put(("ready", "action"))
 
         threading.Thread(target=worker, daemon=True).start()
 
@@ -210,7 +217,7 @@ class MaintenanceWindow:
             except (OSError, subprocess.TimeoutExpired) as error:
                 self.log_queue.put(("text", f"Lỗi: {error}"))
             finally:
-                self.log_queue.put(("ready", ""))
+                self.log_queue.put(("ready", "action"))
 
         threading.Thread(target=worker, daemon=True).start()
 
@@ -229,7 +236,7 @@ class MaintenanceWindow:
             except (OSError, RuntimeError, ValueError) as error:
                 self.log_queue.put(("text", f"Không đọc được trạng thái mạng: {error}"))
             finally:
-                self.log_queue.put(("ready", ""))
+                self.log_queue.put(("ready", "status"))
 
         threading.Thread(target=worker, daemon=True).start()
 
@@ -284,6 +291,11 @@ class MaintenanceWindow:
         if selected:
             self.selected_adapter.set(selected[0])
             self.interface.set(selected[0])
+
+    def _combo_selection_changed(self, _event: object) -> None:
+        selected = self.selected_adapter.get().strip()
+        if selected:
+            self.interface.set(selected)
 
     def _monitor_toggled(self) -> None:
         if self.monitor_enabled.get():
@@ -357,7 +369,7 @@ class MaintenanceWindow:
                 if not clear_target(target, apply=True, output=lambda text: self.log_queue.put(("text", text))):
                     successful = False
             self.log_queue.put(("text", "Dọn cache hoàn tất." if successful else "Dọn cache hoàn tất nhưng có lỗi."))
-            self.log_queue.put(("ready", ""))
+            self.log_queue.put(("ready", "action"))
 
         threading.Thread(target=worker, daemon=True).start()
 

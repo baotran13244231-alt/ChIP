@@ -60,7 +60,10 @@ def parse_windows_network_status(json_utf8_base64: str) -> tuple[NetworkAdapter,
 
 
 def parse_linux_network_status(
-    addresses_json: str, routes_json: str, resolv_conf: str
+    addresses_json: str,
+    routes_json: str,
+    resolv_conf: str,
+    dns_by_interface: dict[str, tuple[str, ...]] | None = None,
 ) -> tuple[NetworkAdapter, ...]:
     try:
         addresses = json.loads(addresses_json)
@@ -71,11 +74,14 @@ def parse_linux_network_status(
         raise ValueError("iproute2 returned an unexpected network status response.")
 
     gateways: dict[str, list[str]] = {}
+    default_devices: set[str] = set()
     for route in routes:
         if not isinstance(route, dict):
             continue
         device = route.get("dev")
         gateway = route.get("gateway")
+        if device and route.get("dst") in (None, "default"):
+            default_devices.add(str(device))
         if device and gateway:
             gateways.setdefault(str(device), []).append(str(gateway))
 
@@ -108,10 +114,39 @@ def parse_linux_network_status(
                 ipv4=tuple(v4),
                 ipv6=tuple(v6),
                 gateways=tuple(gateways.get(name, ())),
-                dns_servers=tuple(dns_servers),
+                dns_servers=(dns_by_interface or {}).get(name)
+                or ((dns_by_interface or {}).get("") if name in default_devices else ())
+                or (tuple(dns_servers) if name in default_devices else ()),
             )
         )
     return tuple(sorted(adapters, key=lambda adapter: adapter.name.casefold()))
+
+
+def parse_resolvectl_dns(output: str) -> dict[str, tuple[str, ...]]:
+    result: dict[str, list[str]] = {}
+    current = ""
+    for raw_line in output.splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        if line.casefold().startswith("global:"):
+            current = ""
+            values = line.split(":", 1)[1].split()
+            if values:
+                result.setdefault(current, []).extend(values)
+            continue
+        link_match = re.match(r"^Link\s+\d+\s+\(([^)]+)\)", line)
+        if link_match:
+            current = link_match.group(1)
+            values = line.split(":", 1)[1].split() if ":" in line else []
+            if values:
+                result.setdefault(current, []).extend(values)
+            continue
+        if line.casefold().startswith("dns servers:"):
+            values = line.split(":", 1)[1].split()
+            if values:
+                result.setdefault(current, []).extend(values)
+    return {name: tuple(dict.fromkeys(values)) for name, values in result.items()}
 
 
 def build_status_command(platform_name: str | None = None) -> list[str]:
@@ -182,4 +217,16 @@ def collect_network_status(platform_name: str | None = None) -> tuple[NetworkAda
         all_routes = json.loads(routes.stdout) + json.loads(routes_v6.stdout)
     except json.JSONDecodeError as error:
         raise RuntimeError("iproute2 returned invalid JSON routing status.") from error
-    return parse_linux_network_status(result.stdout, json.dumps(all_routes), resolv_conf)
+    dns_by_interface: dict[str, tuple[str, ...]] = {}
+    resolver = shutil.which("resolvectl")
+    if resolver:
+        try:
+            resolver_result = subprocess.run(
+                [resolver, "dns"], check=False, capture_output=True, text=True, timeout=15
+            )
+            if resolver_result.returncode == 0:
+                parsed_dns = parse_resolvectl_dns(resolver_result.stdout)
+                dns_by_interface = parsed_dns
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    return parse_linux_network_status(result.stdout, json.dumps(all_routes), resolv_conf, dns_by_interface)

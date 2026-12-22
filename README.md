@@ -6,7 +6,7 @@ Created in [T3 Code](https://t3.codes).
 
 ## Device Maintenance
 
-Ứng dụng hiển thị IPv4/IPv6, gateway và DNS theo card; có thể tự cập nhật trạng thái mỗi 15 giây và ghi lại IP khi nó thay đổi. Nút Phục hồi mạng xin gia hạn DHCP trên card đã chọn rồi flush DNS cache; người dùng xem lệnh và xác nhận một lần. Có thêm nút riêng để gia hạn DHCP, flush DNS hoặc dọn các cache đã chọn.
+Ứng dụng hiển thị IPv4/IPv6, gateway và DNS theo card; có thể tự cập nhật trạng thái mỗi 15 giây và ghi lại IP khi nó thay đổi. Trên Linux, DNS lấy theo từng liên kết từ resolvectl nếu có; nếu không, DNS hệ thống trong resolv.conf chỉ hiện ở card có default route. Nút Phục hồi mạng xin gia hạn DHCP trên card đã chọn rồi flush DNS cache; người dùng xem lệnh và xác nhận một lần. Có thêm nút riêng để gia hạn DHCP, flush DNS hoặc dọn các cache đã chọn.
 
 Gia hạn DHCP chỉ xin một địa chỉ IP nội bộ mới, và router có thể cấp lại IP cũ. Ứng dụng không điều khiển IP công cộng của router/nhà mạng; theo dõi IP cũng không tự ngắt hoặc đổi kết nối.
 
