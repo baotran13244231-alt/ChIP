@@ -51,6 +51,35 @@ def build_interfaces_command(platform_name: str) -> list[str]:
     return ["ip", "-brief", "link", "show"]
 
 
+def build_repair_command(platform_name: str, interface: str | None) -> list[str]:
+    """Build one confirmed command to renew DHCP, then flush the local DNS cache."""
+    if not interface:
+        raise ValueError("Choose a network interface before running network recovery.")
+    os_name = normalized_platform(platform_name)
+    if os_name == "windows" and any(char in interface for char in "*?\r\n\x00"):
+        raise ValueError("Use an exact Windows adapter name without wildcards or control characters.")
+    renew = build_renew_command(os_name, interface)
+    flush = build_dns_flush_command(os_name)
+    if os_name == "linux":
+        import shlex
+
+        sequence = " && ".join(shlex.join(command) for command in (renew, flush))
+        return ["sh", "-c", sequence]
+
+    import base64
+    import json
+
+    adapter_json = json.dumps(interface, ensure_ascii=True).replace("'", "''")
+    script = (
+        f"$adapter = ConvertFrom-Json -InputObject '{adapter_json}'; "
+        '& "$env:SystemRoot\\System32\\ipconfig.exe" /renew $adapter; '
+        'if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; '
+        '& "$env:SystemRoot\\System32\\ipconfig.exe" /flushdns; exit $LASTEXITCODE'
+    )
+    encoded = base64.b64encode(script.encode("utf-16le")).decode("ascii")
+    return ["powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded]
+
+
 def format_command(command: Sequence[str]) -> str:
     if platform.system().lower().startswith("win"):
         return subprocess.list2cmdline(list(command))

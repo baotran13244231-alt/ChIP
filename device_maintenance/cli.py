@@ -11,6 +11,7 @@ from .network_ops import (
     normalized_platform,
     run_command,
 )
+from .network_status import collect_network_status
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -25,6 +26,7 @@ def build_parser() -> argparse.ArgumentParser:
     network = commands.add_parser("network", help="inspect interfaces or request a DHCP lease renewal")
     network_commands = network.add_subparsers(dest="network_command", required=True)
     network_commands.add_parser("interfaces", help="show interface names")
+    network_commands.add_parser("status", help="show current IP, gateway, and DNS addresses (read-only)")
     renew = network_commands.add_parser("renew", help="preview or request a DHCP lease renewal")
     renew.add_argument("--interface", "-i", help="interface name (required on Linux; optional on Windows)")
     renew.add_argument("--apply", action="store_true", help="execute the renewal command; otherwise preview only")
@@ -43,7 +45,9 @@ def build_parser() -> argparse.ArgumentParser:
 
 def print_plan() -> None:
     print("Supported local maintenance actions:")
+    print("  - Read current addresses, gateway, and DNS; monitor IP changes in the GUI.")
     print("  - Request a DHCP lease renewal for a named interface. The router may assign the same private IP again.")
+    print("  - Run one confirmed network recovery: renew DHCP, then flush the system DNS cache.")
     print("  - Flush the operating system DNS resolver cache.")
     print("  - Clear only the listed per-user cache folders; the cache roots are kept.")
     print("  - Every change previews first and requires --apply.")
@@ -59,6 +63,17 @@ def main(argv: list[str] | None = None) -> int:
     try:
         os_name = normalized_platform()
         if args.command == "network":
+            if args.network_command == "status":
+                adapters = collect_network_status(os_name)
+                if not adapters:
+                    print("No network adapters were found.")
+                for adapter in adapters:
+                    print(f"{adapter.name} [{adapter.state}]")
+                    print(f"  IPv4: {', '.join(adapter.ipv4) or '-'}")
+                    print(f"  IPv6: {', '.join(adapter.ipv6) or '-'}")
+                    print(f"  Gateway: {', '.join(adapter.gateways) or '-'}")
+                    print(f"  DNS: {', '.join(adapter.dns_servers) or '-'}")
+                return 0
             if args.network_command == "interfaces":
                 return run_command(build_interfaces_command(os_name), apply=True, label="Interfaces")
             command = build_renew_command(os_name, args.interface)
